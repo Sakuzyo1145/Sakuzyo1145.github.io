@@ -1,0 +1,1 @@
+var posts=["2026/08/29/hello-world/"];function toRandomPost(){window.open('/'+posts[Math.floor(Math.random() * posts.length)],"_self");};
