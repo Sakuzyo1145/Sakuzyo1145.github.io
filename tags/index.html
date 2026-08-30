@@ -286,7 +286,143 @@
 
 
     
-<!-- hexo injector body_end start --><div id="global-music-player"></div>
+<!-- hexo injector body_end start --><div id="live2d-wrap">
+<div id="live2d-tip">正在加载看板娘…</div>
+<canvas id="live2d-canvas"></canvas>
+<div id="live2d-bar"><span id="live2d-hide" title="隐藏看板娘"><i class="fa-solid fa-xmark"></i></span></div>
+</div>
+<button id="live2d-show" title="显示看板娘" style="display:none"><i class="fa-solid fa-robot"></i></button>
+<style>
+#live2d-wrap{position:fixed;right:0px;bottom:0px;z-index:998;width:300px;height:420px;pointer-events:none}
+#live2d-canvas{width:100%;height:100%;pointer-events:auto;cursor:pointer;display:block}
+#live2d-tip{position:absolute;top:40%;left:0;right:0;text-align:center;color:#999;font-size:13px}
+#live2d-bar{position:absolute;top:6px;right:6px;pointer-events:auto;display:flex;flex-direction:column;gap:6px}
+#live2d-bar span{width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.78);box-shadow:0 1px 4px rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:12px;color:#555}
+#live2d-bar span:hover{background:rgba(255,255,255,.95)}
+#live2d-show{position:fixed;right:12px;bottom:12px;z-index:998;width:40px;height:40px;border-radius:50%;border:none;background:rgba(255,255,255,.8);box-shadow:0 2px 8px rgba(0,0,0,.2);cursor:pointer;color:#666}
+#live2d-show:hover{background:rgba(255,255,255,.95)}
+</style>
+<script>
+(function () {
+  var CFG = {"model":"/live2d/atri/atri_8.model3.json","width":300,"height":420,"position":"right","right":0,"left":0,"bottom":0,"mobile":false};
+  var KEY = 'blog_live2d_hidden';
+  if (CFG.mobile !== true && window.matchMedia('(max-width: 768px)').matches) return;
+
+  var wrap, canvas, tip, hideBtn, showBtn;
+
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+  function loadScript(src, onload, onerror) {
+    var s = document.createElement('script');
+    s.src = src;
+    s.onload = onload;
+    s.onerror = onerror || function () { fail(); };
+    document.head.appendChild(s);
+  }
+
+  function fail() {
+    if (wrap) wrap.style.display = 'none';
+    if (tip) tip.style.display = 'none';
+  }
+
+  var booted = false;
+  function boot() {
+    if (booted) return;
+    booted = true;
+    wrap = document.getElementById('live2d-wrap');
+    canvas = document.getElementById('live2d-canvas');
+    tip = document.getElementById('live2d-tip');
+    hideBtn = document.getElementById('live2d-hide');
+    showBtn = document.getElementById('live2d-show');
+    bindBar();
+    loadScript('https://s4.zstatic.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js', function () {
+      loadScript('https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js', function () {
+        loadScript('https://s4.zstatic.net/npm/pixi-live2d-display@0.4.0/dist/index.min.js', init);
+      });
+    });
+  }
+
+  function bindBar() {
+    hideBtn.addEventListener('click', function () {
+      wrap.style.display = 'none';
+      lsSet(KEY, '1');
+      showBtn.style.display = 'block';
+    });
+    showBtn.addEventListener('click', function () {
+      lsDel(KEY);
+      showBtn.style.display = 'none';
+      wrap.style.display = 'block';
+    });
+  }
+
+  function init() {
+    if (!window.PIXI || !PIXI.live2d) return fail();
+    var app;
+    try {
+      app = new PIXI.Application({
+        view: canvas,
+        backgroundAlpha: 0,
+        antialias: true,
+        autoDensity: true,
+        resolution: Math.min(2, window.devicePixelRatio || 1),
+        width: CFG.width,
+        height: CFG.height
+      });
+    } catch (e) { return fail(); }
+
+    PIXI.live2d.Live2DModel.from(CFG.model).then(function (model) {
+      app.stage.addChild(model);
+      var s = Math.min(CFG.width / model.width, CFG.height / model.height) * 0.98;
+      model.scale.set(s);
+      model.x = (CFG.width - model.width) / 2;
+      model.y = (CFG.height - model.height) / 2;
+      if (tip) tip.style.display = 'none';
+
+      // 头部/眼睛跟随鼠标（全页面范围）
+      document.addEventListener('pointermove', function (e) {
+        var r = canvas.getBoundingClientRect();
+        if (model.focus) {
+          try { model.focus(e.clientX - r.left, e.clientY - r.top); } catch (err) {}
+        }
+      }, { passive: true });
+
+      // 点击看板娘：随机表情 + 播放动作
+      canvas.addEventListener('click', function () {
+        var im = model.internalModel;
+        try {
+          if (im && im.motionManager && im.motionManager.expressionManager) {
+            im.motionManager.expressionManager.randomExpression();
+          }
+        } catch (e) {}
+        try { im.motionManager.startMotion('TapBody'); } catch (e) {}
+      });
+    }).catch(fail);
+  }
+
+  window.addEventListener('load', function () {
+    setTimeout(function () {
+      if (lsGet(KEY) === '1') {
+        var sb = document.getElementById('live2d-show');
+        var w = document.getElementById('live2d-wrap');
+        var t = document.getElementById('live2d-tip');
+        if (t) t.style.display = 'none';
+        if (w) w.style.display = 'none';
+        if (sb) sb.style.display = 'block';
+        sb.addEventListener('click', function () {
+          lsDel(KEY);
+          sb.style.display = 'none';
+          w.style.display = 'block';
+          boot();
+        });
+      } else {
+        boot();
+      }
+    }, 600);
+  });
+})();
+</script><div id="global-music-player"></div>
 <script src="https://s4.zstatic.net/npm/aplayer@1.10.1/dist/APlayer.min.js"></script>
 <script>
 (function () {
