@@ -48,7 +48,7 @@
 
 <link rel="stylesheet" href="/css/main.css" />
 
-<meta name="generator" content="Hexo 7.3.0"></head>
+<!-- hexo injector head_end start --><link rel="stylesheet" href="https://s4.zstatic.net/npm/aplayer@1.10.1/dist/APlayer.min.css"><!-- hexo injector head_end end --><meta name="generator" content="Hexo 7.3.0"></head>
 <body>
     <div id="layout">
         <transition name="fade">
@@ -286,5 +286,85 @@
 
 
     
-</body>
+<!-- hexo injector body_end start --><div id="global-music-player"></div>
+<script src="https://s4.zstatic.net/npm/aplayer@1.10.1/dist/APlayer.min.js"></script>
+<script>
+(function () {
+  var CFG = {"api":"https://api.injahow.cn/meting/","server":"netease","type":"playlist","id":"3778678","volume":0.7,"autoplay":false};
+  var el = document.getElementById('global-music-player');
+  if (!el || !window.APlayer) return;
+  var url = CFG.api + '?server=' + encodeURIComponent(CFG.server) +
+    '&type=' + encodeURIComponent(CFG.type) + '&id=' + encodeURIComponent(CFG.id) +
+    '&r=' + Date.now();
+  fetch(url).then(function (res) { return res.json(); }).then(function (list) {
+    if (!list || !list.length) return;
+    var audio = [];
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i];
+      audio.push({
+        name: s.name || '未命名',
+        artist: s.artist || '未知歌手',
+        url: s.url,
+        cover: s.pic,
+        lrc: s.lrc
+      });
+    }
+    var ap = new APlayer({
+      container: el,
+      fixed: true,
+      lrcType: 3,
+      volume: CFG.volume,
+      autoplay: CFG.autoplay,
+      listMaxHeight: '256px',
+      audio: audio
+    });
+
+    // 跨页面记忆播放状态：翻页后续播
+    var KEY = 'blog_music_state';
+    function saveState() {
+      try {
+        sessionStorage.setItem(KEY, JSON.stringify({
+          index: ap.list.index,
+          time: ap.audio.currentTime || 0,
+          playing: !ap.audio.paused
+        }));
+      } catch (e) {}
+    }
+    ap.audio.addEventListener('play', saveState);
+    ap.audio.addEventListener('pause', saveState);
+    ap.audio.addEventListener('ended', saveState);
+    var lastSave = 0;
+    ap.audio.addEventListener('timeupdate', function () {
+      var now = Date.now();
+      if (now - lastSave > 2000) { lastSave = now; saveState(); }
+    });
+
+    var saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) {}
+    if (saved && typeof saved.index === 'number' && saved.index >= 0 && saved.index < audio.length) {
+      var done = false;
+      function applyResume() {
+        if (done) return;
+        done = true;
+        try {
+          if (saved.time > 0 && isFinite(ap.audio.duration) && saved.time < ap.audio.duration) {
+            ap.audio.currentTime = saved.time;
+          }
+        } catch (e) {}
+        if (saved.playing) {
+          var p = ap.play();
+          if (p && p.catch) p.catch(function () {});
+        } else if (!ap.audio.paused) {
+          ap.pause();
+        }
+      }
+      ap.audio.addEventListener('loadedmetadata', function () { setTimeout(applyResume, 0); });
+      ap.list.switch(saved.index);
+      setTimeout(applyResume, 4000);
+    }
+  }).catch(function () {
+    el.style.display = 'none';
+  });
+})();
+</script><!-- hexo injector body_end end --></body>
 </html>
